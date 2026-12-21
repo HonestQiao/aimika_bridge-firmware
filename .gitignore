@@ -1,0 +1,16 @@
+# aimika_bridge 固件 · 提交排除规则
+
+# 照片与长稳日志（运行时生成，不进仓库；已物理清除，保留规则防止重建后被暂存）
+tests/shots/
+*.log
+
+# 备份与历史版本 hex（当前版本 hex 带版本号，是交付物，必须提交）
+*.bak
+aimika_bridge_v0.2*.hex
+aimika_bridge_v0.3*.hex
+*.hex.bak
+
+# Python 与系统垃圾
+__pycache__/
+*.py[cod]
+.DS_Store
