@@ -162,4 +162,7 @@ xc8-cc -mcpu=18F27Q10 -mdfp="$DFP" -O0 -I src src/main.c src/encoder.c -o firmwa
 - SDK 仓库：
   - GitHub：<https://github.com/HonestQiao/aimika_bridge-sdk>
   - Gitee：<https://gitee.com/honestqiao/aimika_bridge-sdk>
+- 文档仓库：
+  - GitHub：<https://github.com/HonestQiao/aimika_bridge-docs>
+  - Gitee：<https://gitee.com/honestqiao/aimika_bridge-docs>
 - 实践分享帖：<https://forum.eepw.com.cn/thread/402951/1>
