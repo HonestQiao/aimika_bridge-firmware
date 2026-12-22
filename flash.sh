@@ -6,7 +6,17 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-IPE="${IPE:-/Applications/microchip/mplabx/v6.35.1/mplab_platform/mplab_ipe/ipecmd.sh}"
+
+# 找 ipecmd.sh：优先用环境变量 IPE；否则自动取 MPLAB X 最新版本（升级后无需改脚本）
+if [ -z "${IPE:-}" ]; then
+    IPE=$(ls -1d /Applications/microchip/mplabx/v*/mplab_platform/mplab_ipe/ipecmd.sh 2>/dev/null | sort -V | tail -n 1)
+fi
+if [ -z "${IPE:-}" ] || [ ! -f "$IPE" ]; then
+    echo "找不到 ipecmd.sh：请安装 MPLAB X IPE，或设置环境变量 IPE=/path/to/ipecmd.sh" >&2
+    exit 1
+fi
+echo "IPE: $IPE"
+
 HEX="${1:-$ROOT/firmware/aimika_bridge_v1.0.0.hex}"
 
 [ -f "$HEX" ] || { echo "找不到 hex: $HEX" >&2; exit 1; }
