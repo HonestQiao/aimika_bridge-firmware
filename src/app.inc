@@ -76,7 +76,7 @@ void main(void)
     led_set(1023u);
 
     oled_init();                   /* 上电把屏复位、清屏、点亮：显存从干净的状态开始 */
-    boot_show_status();            /* 显示开机状态：名称/固件/串口/SW2/编码器（按当前模式） */
+    ui_init();                     /* 显示启动画面，2 秒后切主界面 */
 
     WDTCON0bits.SEN = 1;           /* 初始化都做完了再开看门狗（约 2 秒）；主循环每圈清零 */
 
@@ -150,6 +150,9 @@ void main(void)
 
         /* 供电状态监测与欠压保护 */
         pwr_tick();
+
+        /* 板上本地界面（无串口通信时刷新） */
+        ui_tick();
 
         /* 周期心跳上报 */
         if (hb_period && (uint32_t)(now - hb_last) >= hb_period) {

@@ -334,6 +334,7 @@ static void handle_line(char *s)
         pay_got  = 0;
     } else if (eq_ci(cmd, "OLEDCLR")) {
         uint8_t p;
+        ui_host_until = now_ms() + UI_HOST_HOLD_MS;
         memset(pay_buf, 0, sizeof(pay_buf));
         for (p = 0; p < 8u; p++) (void)oled_page(p, pay_buf);
         out("OK\r\n");

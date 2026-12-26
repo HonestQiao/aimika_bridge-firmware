@@ -1,10 +1,7 @@
 /* ============================================================================
- * boot_display.inc — 开机状态屏（128x64 OLED，5x7 ASCII 字库）
- * 上电按当前模式显示两屏之一：名称 / 固件版本 / 串口 / SW2 / 编码器。
- * 渲染函数写 8 页 frame buffer，复用 oled.inc 的 oled_page() 刷屏。
- * 字库：经典 5x7 点阵，ASCII 0x20-0x7E（列字节，bit0=顶行）。
+ * boot_display.inc — 启动画面与主界面逐页绘制（128x64 蓝光 OLED，1-bit）
+ * 复用全局 pay_buf 逐页渲染，不额外占用 1KB RAM；字模与模拟图逐像素一致。
  * ==========================================================================*/
-
 static const uint8_t font5x7[95][5] = {
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
@@ -102,73 +99,583 @@ static const uint8_t font5x7[95][5] = {
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
 };
+static const uint8_t ui_icon12[12][2] = {
+    0xDBu, 0x00u,
+    0xC2u, 0x40u,
+    0x28u, 0x20u,
+    0x12u, 0x80u,
+    0xA0u, 0x10u,
+    0x02u, 0xF0u,
+    0xD6u, 0xF0u,
+    0x80u, 0x10u,
+    0x16u, 0x80u,
+    0x46u, 0x20u,
+    0x26u, 0x40u,
+    0x0Fu, 0x00u,
+};
 
-/* 5 行文本，全英文；行内空格用于对齐，与渲染图一致 */
-static const char *boot_line[5];
+static const uint8_t ui_icon32[32][4] = {
+    0x00u, 0x01u, 0xF0u, 0x00u,
+    0x7Cu, 0x71u, 0xFEu, 0x00u,
+    0x7Cu, 0x70u, 0x0Fu, 0x80u,
+    0x7Cu, 0x70u, 0x71u, 0xC0u,
+    0x7Cu, 0x00u, 0x70u, 0xE0u,
+    0x7Cu, 0x0Cu, 0x70u, 0x70u,
+    0x02u, 0x0Cu, 0x70u, 0x38u,
+    0x01u, 0xE0u, 0x00u, 0x1Cu,
+    0x01u, 0xE0u, 0x77u, 0x0Cu,
+    0x71u, 0xE0u, 0x77u, 0x06u,
+    0x71u, 0xE0u, 0x77u, 0x06u,
+    0x70u, 0x00u, 0x00u, 0x06u,
+    0x06u, 0x00u, 0x77u, 0x7Bu,
+    0x06u, 0x18u, 0x77u, 0x7Bu,
+    0x00u, 0x18u, 0x77u, 0x7Bu,
+    0xC0u, 0x00u, 0x00u, 0x03u,
+    0xC0u, 0x00u, 0x00u, 0x03u,
+    0xDEu, 0xEEu, 0x77u, 0x7Bu,
+    0xDEu, 0xEEu, 0x77u, 0x7Bu,
+    0xDEu, 0xEEu, 0x77u, 0x7Bu,
+    0x60u, 0x00u, 0x00u, 0x06u,
+    0x60u, 0xEEu, 0x77u, 0x06u,
+    0x60u, 0xEEu, 0x77u, 0x06u,
+    0x30u, 0xEEu, 0x77u, 0x0Cu,
+    0x38u, 0x00u, 0x00u, 0x1Cu,
+    0x1Cu, 0x0Eu, 0x70u, 0x38u,
+    0x0Eu, 0x0Eu, 0x70u, 0x70u,
+    0x07u, 0x0Eu, 0x70u, 0xE0u,
+    0x03u, 0x8Eu, 0x71u, 0xC0u,
+    0x01u, 0xF0u, 0x0Fu, 0x80u,
+    0x00u, 0x7Fu, 0xFEu, 0x00u,
+    0x00u, 0x0Fu, 0xF0u, 0x00u,
+};
 
-static void boot_set_lines(void)
+static const uint8_t ui_cn16[4][16][2] = {
+    /* 威 */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0xF0u,
+    0x00u, 0xD0u,
+    0x3Fu, 0xFCu,
+    0x20u, 0xC0u,
+    0x3Fu, 0xD8u,
+    0x3Fu, 0xD8u,
+    0x2Cu, 0x50u,
+    0x3Fu, 0x70u,
+    0x29u, 0x70u,
+    0x6Fu, 0x60u,
+    0x66u, 0x64u,
+    0x6Fu, 0xFCu,
+    0xD8u, 0x98u,
+    },
+    /* 芯 */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x0Cu, 0x60u,
+    0x0Cu, 0x60u,
+    0x7Fu, 0xFCu,
+    0x0Cu, 0x60u,
+    0x0Fu, 0x40u,
+    0x01u, 0x00u,
+    0x2Du, 0x90u,
+    0x2Cu, 0x98u,
+    0x6Cu, 0x88u,
+    0x6Cu, 0x2Cu,
+    0x4Cu, 0x6Cu,
+    0x0Cu, 0x60u,
+    0x0Fu, 0xE0u,
+    },
+    /* 米 */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x01u, 0x00u,
+    0x31u, 0x18u,
+    0x19u, 0x30u,
+    0x19u, 0x60u,
+    0x09u, 0x00u,
+    0x7Fu, 0xF8u,
+    0x7Fu, 0xF8u,
+    0x07u, 0x80u,
+    0x0Fu, 0xC0u,
+    0x1Du, 0x70u,
+    0x31u, 0x38u,
+    0x61u, 0x0Cu,
+    0x41u, 0x00u,
+    },
+    /* 卡 */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x03u, 0x00u,
+    0x03u, 0x00u,
+    0x03u, 0xF8u,
+    0x03u, 0x00u,
+    0x03u, 0x00u,
+    0x7Fu, 0xFCu,
+    0x7Fu, 0xFCu,
+    0x03u, 0x00u,
+    0x03u, 0xC0u,
+    0x03u, 0x70u,
+    0x03u, 0x38u,
+    0x03u, 0x00u,
+    0x03u, 0x00u,
+    },
+};
+
+static const uint8_t ui_ai16[2][16][2] = {
+    /* A */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x0Eu, 0x00u,
+    0x1Eu, 0x00u,
+    0x1Bu, 0x00u,
+    0x3Bu, 0x00u,
+    0x33u, 0x80u,
+    0x33u, 0x80u,
+    0x7Fu, 0x80u,
+    0x61u, 0xC0u,
+    0x60u, 0xC0u,
+    0xC0u, 0xC0u,
+    0x00u, 0x00u,
+    },
+    /* I */
+    {
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x00u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x60u, 0x00u,
+    0x00u, 0x00u,
+    },
+};
+
+static const char ui_f4_chars[] = " -ACDEKLNOPRTUXY367";
+static const uint8_t ui_f4[][4] = {
+    0x00u, 0x00u, 0x00u, 0x00u, /*   */
+    0x08u, 0x08u, 0x08u, 0x08u, /* - */
+    0x7Eu, 0x11u, 0x11u, 0x7Eu, /* A */
+    0x3Eu, 0x41u, 0x41u, 0x22u, /* C */
+    0x7Fu, 0x41u, 0x22u, 0x1Cu, /* D */
+    0x7Fu, 0x49u, 0x49u, 0x49u, /* E */
+    0x7Fu, 0x14u, 0x22u, 0x41u, /* K */
+    0x7Fu, 0x40u, 0x40u, 0x40u, /* L */
+    0x7Fu, 0x04u, 0x10u, 0x7Fu, /* N */
+    0x3Eu, 0x41u, 0x41u, 0x3Eu, /* O */
+    0x7Fu, 0x09u, 0x09u, 0x06u, /* P */
+    0x7Fu, 0x19u, 0x29u, 0x46u, /* R */
+    0x01u, 0x7Fu, 0x01u, 0x01u, /* T */
+    0x3Fu, 0x40u, 0x40u, 0x3Fu, /* U */
+    0x63u, 0x14u, 0x14u, 0x63u, /* X */
+    0x07u, 0x70u, 0x08u, 0x07u, /* Y */
+    0x21u, 0x45u, 0x4Bu, 0x31u, /* 3 */
+    0x3Cu, 0x4Au, 0x49u, 0x49u, /* 6 */
+    0x71u, 0x09u, 0x05u, 0x03u, /* 7 */
+};
+
+static const char ui_f3_chars[] = "0123456789.EKY";
+static const uint8_t ui_f3[][5] = {
+    0x07u, 0x05u, 0x05u, 0x05u, 0x07u, /* 0 */
+    0x02u, 0x06u, 0x02u, 0x02u, 0x07u, /* 1 */
+    0x07u, 0x01u, 0x07u, 0x04u, 0x07u, /* 2 */
+    0x07u, 0x01u, 0x07u, 0x01u, 0x07u, /* 3 */
+    0x05u, 0x05u, 0x07u, 0x01u, 0x01u, /* 4 */
+    0x07u, 0x04u, 0x07u, 0x01u, 0x07u, /* 5 */
+    0x07u, 0x04u, 0x07u, 0x05u, 0x07u, /* 6 */
+    0x07u, 0x01u, 0x02u, 0x02u, 0x02u, /* 7 */
+    0x07u, 0x05u, 0x07u, 0x05u, 0x07u, /* 8 */
+    0x07u, 0x05u, 0x07u, 0x01u, 0x07u, /* 9 */
+    0x00u, 0x00u, 0x00u, 0x00u, 0x02u, /* . */
+    0x07u, 0x04u, 0x06u, 0x04u, 0x07u, /* E */
+    0x05u, 0x05u, 0x06u, 0x05u, 0x05u, /* K */
+    0x05u, 0x05u, 0x02u, 0x02u, 0x02u, /* Y */
+};
+
+static const uint8_t ui_pct5[5] = { 0x19u, 0x1Au, 0x04u, 0x0Bu, 0x13u };
+static const uint8_t ui_paren_l[15] = { 0x06u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x04u,0x06u };
+static const uint8_t ui_paren_r[15] = { 0x03u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x01u,0x03u };
+static const uint8_t ui_arr_l[5] = { 0x01u,0x02u,0x04u,0x02u,0x01u };
+static const uint8_t ui_arr_r[5] = { 0x04u,0x02u,0x01u,0x02u,0x04u };
+static const uint8_t ui_dot_hollow[8] = { 0x3Cu,0x66u,0xC3u,0x81u,0x81u,0xC3u,0x66u,0x3Cu };
+static const uint8_t ui_dot_filled[8] = { 0x3Cu,0x7Eu,0xFFu,0xFFu,0xFFu,0xFFu,0x7Eu,0x3Cu };
+/* ============================================================================
+ * UI 状态：由 ui.inc 更新，本文件只负责按页绘制
+ * ==========================================================================*/
+static uint8_t  ui_splash_on;
+static uint32_t ui_boot_ms;
+static uint8_t  ui_key;             /* 0=无 1=L 2=U 3=R 4=OK 5=D 6=AN3 */
+static uint8_t  ui_enc_on;          /* 1=显示 Encoder 旋转界面 */
+static uint8_t  ui_enc_cw;          /* 1=顺时针(底部向左) 2=逆时针(底部向右) */
+static uint8_t  ui_enc_pressed;     /* 编码器按压键状态 */
+static uint8_t  ui_enc_l, ui_enc_r; /* 左/右数值（0-99） */
+static uint8_t  ui_clock_on;        /* 1=醒目时钟（含秒） */
+static uint8_t  ui_clk_h, ui_clk_m, ui_clk_s, ui_clk_mon, ui_clk_day;
+static uint8_t  ui_batt_state;      /* 0=USB PWR 1=BAT 2=LOW */
+static uint8_t  ui_batt_pct;
+
+static uint8_t *ui_buf;
+static uint8_t  ui_page;
+
+/* 屏内绝对坐标画点；只写当前页 */
+static void ui_px(uint8_t x, uint8_t y, uint8_t on)
 {
-    if (uart_mode == UART_MODE_J6) {
-        boot_line[0] = "AIMIKA_BRIDGE";
-        boot_line[1] = "FW 1.0.1  P1";
-        boot_line[2] = "UART J6 115200";
-        boot_line[3] = "SW2 v ENCODER";
-        boot_line[4] = "ENC  READY";
-    } else {
-        boot_line[0] = "AIMIKA_BRIDGE";
-        boot_line[1] = "FW 1.0.1  P1";
-        boot_line[2] = "UART USB 115200";
-        boot_line[3] = "SW2 ^ UART";
-        boot_line[4] = "ENC  OFF";
+    if (x >= 128u || y >= 64u || (uint8_t)(y >> 3) != ui_page) return;
+    if (on) ui_buf[x] |= (uint8_t)(1u << (y & 7u));
+    else    ui_buf[x] &= (uint8_t)~(1u << (y & 7u));
+}
+
+static void ui_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t on, uint8_t fill)
+{
+    uint8_t xx, yy;
+    for (yy = y; yy < (uint8_t)(y + h); yy++) {
+        for (xx = x; xx < (uint8_t)(x + w); xx++) {
+            if (fill || xx == x || xx == (uint8_t)(x + w - 1u) ||
+                yy == y || yy == (uint8_t)(y + h - 1u)) {
+                ui_px(xx, yy, on);
+            }
+        }
     }
 }
 
-/* 行距：10 像素（字高 7px，行间留 3px）。5 行共 50px，落在 64px 屏内。 */
-#define BOOT_ROW_STEP  10u
-
-/* 把一行文本按指定的垂直像素偏移画进某一页的 128 字节缓冲。
- * buf[col] 的第 b 位 = 该页第 b 行；row_y0 = 本行首个像素的屏内 y 坐标。
- * page*8 .. page*8+7 是本页覆盖的 y 范围，只有落在其中的字形行才写入。 */
-static void boot_draw_row_page(uint8_t *buf, uint8_t page, uint8_t row_y0, const char *s)
+static uint8_t ui_strlen(const char *s)
 {
-    uint8_t py0 = (uint8_t)(page * 8u);
-    uint8_t col = 0;
-    while (*s && col < 123u) {
-        uint8_t ch = (uint8_t)*s;
-        uint8_t idx = (uint8_t)(ch - 0x20u);
-        uint8_t glyph[5], k;
-        if (idx < 95u) {
-            for (k = 0; k < 5u; k++) glyph[k] = font5x7[idx][k];
-        } else {
-            for (k = 0; k < 5u; k++) glyph[k] = 0;
-        }
-        for (k = 0; k < 5u && col < 127u; k++, col++) {
-            uint8_t bits = glyph[k];
-            uint8_t b;
-            for (b = 0; b < 7u; b++) {
-                uint8_t y = (uint8_t)(row_y0 + b);
-                if (y >= py0 && y < py0 + 8u && (bits & (1u << b))) {
-                    buf[col] |= (uint8_t)(1u << (y - py0));
-                }
+    uint8_t n = 0;
+    while (*s && n < 250u) { n++; s++; }
+    return n;
+}
+
+static uint8_t ui_idx(const char *tab, char ch)
+{
+    uint8_t i = 0;
+    while (tab[i]) {
+        if (tab[i] == ch) return i;
+        i++;
+    }
+    return 0xFFu;
+}
+
+/* 5x7 ASCII（列字节，bit0=顶行），scale=1/2/3 */
+static void ui_char5(uint8_t x, uint8_t y, char ch, uint8_t scale, uint8_t on)
+{
+    uint8_t idx = (uint8_t)((uint8_t)ch - 0x20u);
+    uint8_t col, row, sy, sx;
+    if (idx >= 95u) return;
+    for (col = 0; col < 5u; col++) {
+        uint8_t bits = font5x7[idx][col];
+        for (row = 0; row < 7u; row++) {
+            if (bits & (1u << row)) {
+                for (sy = 0; sy < scale; sy++)
+                    for (sx = 0; sx < scale; sx++)
+                        ui_px((uint8_t)(x + col * scale + sx),
+                              (uint8_t)(y + row * scale + sy), on);
             }
         }
-        if (col < 127u) col++;                  /* 字符间空 1 列 */
+    }
+}
+
+static void ui_text5(uint8_t x, uint8_t y, const char *s, uint8_t scale,
+                     uint8_t on, uint8_t spacing)
+{
+    while (*s) {
+        ui_char5(x, y, *s++, scale, on);
+        x = (uint8_t)(x + (5u + spacing) * scale);
+    }
+}
+
+/* 4x7 窄体（右卡片第一行、KEY 键名、ENCODER 标题） */
+static uint8_t ui_w4(const char *s)
+{
+    return (uint8_t)(ui_strlen(s) * 5u - 1u);
+}
+
+static void ui_text4(uint8_t x, uint8_t y, const char *s, uint8_t on, uint8_t spacing)
+{
+    while (*s) {
+        uint8_t i = ui_idx(ui_f4_chars, *s++);
+        if (i != 0xFFu) {
+            uint8_t col, row;
+            for (col = 0; col < 4u; col++) {
+                uint8_t bits = ui_f4[i][col];
+                for (row = 0; row < 7u; row++)
+                    if (bits & (1u << row)) ui_px((uint8_t)(x + col), (uint8_t)(y + row), on);
+            }
+        }
+        x = (uint8_t)(x + 4u + spacing);
+    }
+}
+
+/* 3x5 小号（行优先，MSB 左）：版本号、KEY 标题 */
+static uint8_t ui_w3(const char *s)
+{
+    return (uint8_t)(ui_strlen(s) * 4u - 1u);
+}
+
+static void ui_text3(uint8_t x, uint8_t y, const char *s, uint8_t on, uint8_t spacing)
+{
+    while (*s) {
+        uint8_t i = ui_idx(ui_f3_chars, *s++);
+        if (i != 0xFFu) {
+            uint8_t row, col;
+            for (row = 0; row < 5u; row++) {
+                uint8_t bits = ui_f3[i][row];
+                for (col = 0; col < 3u; col++)
+                    if (bits & (1u << (2u - col)))
+                        ui_px((uint8_t)(x + col), (uint8_t)(y + row), on);
+            }
+        }
+        x = (uint8_t)(x + 3u + spacing);
+    }
+}
+
+/* 任意行优先位图 */
+static void ui_glyph(uint8_t x, uint8_t y, const uint8_t *rows,
+                     uint8_t n, uint8_t h, uint8_t on)
+{
+    uint8_t r, col;
+    for (r = 0; r < h; r++) {
+        uint8_t bits = rows[r];
+        for (col = 0; col < n; col++)
+            if (bits & (1u << (n - 1u - col)))
+                ui_px((uint8_t)(x + col), (uint8_t)(y + r), on);
+    }
+}
+
+/* 5x7 常规字符 + 5x5 小号百分号（底对齐 y+2） */
+static void ui_batt_text(uint8_t x, uint8_t y, const char *s)
+{
+    while (*s) {
+        if (*s == '%') {
+            ui_glyph(x, (uint8_t)(y + 2u), ui_pct5, 5u, 5u, 1u);
+        } else {
+            ui_char5(x, y, *s, 1u, 1u);
+        }
+        x = (uint8_t)(x + 6u);
         s++;
     }
 }
 
+static void ui_icon(uint8_t size, uint8_t x, uint8_t y, uint8_t on)
+{
+    uint8_t r, k, col;
+    if (size == 32u) {
+        for (r = 0; r < 32u; r++) {
+            for (k = 0; k < 4u; k++) {
+                uint8_t bits = ui_icon32[r][k];
+                for (col = 0; col < 8u; col++)
+                    if (bits & (1u << (7u - col)))
+                        ui_px((uint8_t)(x + k * 8u + col), (uint8_t)(y + r), on);
+            }
+        }
+    } else {
+        for (r = 0; r < 12u; r++) {
+            for (k = 0; k < 2u; k++) {
+                uint8_t bits = ui_icon12[r][k];
+                for (col = 0; col < 8u; col++)
+                    if (bits & (1u << (7u - col)))
+                        ui_px((uint8_t)(x + k * 8u + col), (uint8_t)(y + r), on);
+            }
+        }
+    }
+}
+
+/* 16x16 字形（每行两字节，MSB 左） */
+static void ui_glyph16(uint8_t x, uint8_t y, const uint8_t (*g)[2], uint8_t on)
+{
+    uint8_t r, k, col;
+    for (r = 0; r < 16u; r++) {
+        for (k = 0; k < 2u; k++) {
+            uint8_t bits = g[r][k];
+            for (col = 0; col < 8u; col++)
+                if (bits & (1u << (7u - col)))
+                    ui_px((uint8_t)(x + k * 8u + col), (uint8_t)(y + r), on);
+        }
+    }
+}
+
+/* ---------------- 启动画面：左官方 LOGO + 右上下分区 ---------------- */
+static void ui_render_splash_page(uint8_t page)
+{
+    uint8_t i;
+    ui_page = page;
+    for (i = 0; i < 6u; i++) {
+        ui_px((uint8_t)(2u + i), 2u, 1u);    ui_px(2u, (uint8_t)(2u + i), 1u);
+        ui_px((uint8_t)(125u - i), 2u, 1u);  ui_px(125u, (uint8_t)(2u + i), 1u);
+        ui_px((uint8_t)(2u + i), 61u, 1u);   ui_px(2u, (uint8_t)(61u - i), 1u);
+        ui_px((uint8_t)(125u - i), 61u, 1u); ui_px(125u, (uint8_t)(61u - i), 1u);
+    }
+    ui_icon(32u, 8u, 16u, 1u);
+    for (i = 0; i < 24u; i++) ui_px((uint8_t)(48u + i * 3u), 31u, 1u);
+    ui_glyph16(58u, 7u, ui_cn16[0], 1u);
+    ui_glyph16(76u, 7u, ui_cn16[1], 1u);
+    ui_glyph16(94u, 7u, ui_cn16[2], 1u);
+    ui_glyph16(56u, 40u, ui_ai16[0], 1u);
+    ui_glyph16(70u, 40u, ui_ai16[1], 1u);
+    ui_glyph16(77u, 40u, ui_cn16[2], 1u);
+    ui_glyph16(95u, 40u, ui_cn16[3], 1u);
+}
+
+/* ---------------- KEY 按键覆盖：KEY / L U R / OK D AN3 ---------------- */
+static void ui_draw_key_badge(void)
+{
+    static const char *const names[6] = { "L", "U", "R", "OK", "D", "AN3" };
+    static const uint8_t kx[6] = { 5u, 23u, 40u, 5u, 23u, 40u };
+    static const uint8_t kw[6] = { 17u, 16u, 16u, 17u, 16u, 16u };
+    static const uint8_t ky[6] = { 27u, 27u, 27u, 36u, 36u, 36u };
+    uint8_t i, hit;
+
+    ui_rect(3u, 17u, 56u, 29u, 1u, 0u);
+    ui_rect(4u, 18u, 54u, 27u, 1u, 1u);
+    ui_text3((uint8_t)(4u + (54u - ui_w3("KEY")) / 2u), 19u, "KEY", 0u, 1u);
+    for (i = 0; i < 6u; i++) {
+        hit = (ui_key == (uint8_t)(i + 1u)) ? 1u : 0u;
+        ui_rect(kx[i], ky[i], kw[i], 8u, 0u, hit);
+        ui_text4((uint8_t)(kx[i] + (kw[i] - ui_w4(names[i])) / 2u),
+                 ky[i], names[i], hit ? 1u : 0u, 1u);
+    }
+}
+
+/* ---------------- Encoder 旋转覆盖：ENCODER / 数值(按键)数值 ---------------- */
+static void ui_draw_enc_badge(void)
+{
+    uint8_t lhit = (ui_enc_cw == 1u) ? 1u : 0u;
+    uint8_t x, v;
+
+    ui_rect(3u, 17u, 56u, 29u, 1u, 0u);
+    ui_rect(4u, 18u, 54u, 27u, 1u, 1u);
+    ui_text4(14u, 19u, "ENCODER", 0u, 1u);
+
+    v = ui_enc_l;
+    ui_char5(5u, 29u, (char)('0' + (v / 10u)), 1u, 0u);
+    ui_char5(11u, 29u, (char)('0' + (v % 10u)), 1u, 0u);
+    v = ui_enc_r;
+    ui_char5(40u, 29u, (char)('0' + (v / 10u)), 1u, 0u);
+    ui_char5(46u, 29u, (char)('0' + (v % 10u)), 1u, 0u);
+
+    ui_glyph(18u, 27u, ui_paren_l, 3u, 15u, 0u);
+    ui_glyph(35u, 27u, ui_paren_r, 3u, 15u, 0u);
+    ui_glyph(24u, 29u, ui_enc_pressed ? ui_dot_filled : ui_dot_hollow, 8u, 8u, 0u);
+
+    if (lhit) {
+        ui_rect(17u, 36u, 5u, 7u, 0u, 1u);
+        ui_glyph(18u, 37u, ui_arr_l, 3u, 5u, 1u);
+        for (x = 5u; x < 16u; x++) ui_px(x, 37u, 0u);
+    } else {
+        ui_rect(34u, 36u, 5u, 7u, 0u, 1u);
+        ui_glyph(35u, 37u, ui_arr_r, 3u, 5u, 1u);
+        for (x = 40u; x < 51u; x++) ui_px(x, 37u, 0u);
+    }
+}
+
+/* ---------------- 主界面：顶栏 / 左徽章 / 右信息 / 底栏 ---------------- */
+static void ui_render_main_page(uint8_t page)
+{
+    uint8_t j6 = (uart_mode == UART_MODE_J6) ? 1u : 0u;
+    uint8_t tw, vw, pct, blen;
+    char t[12];
+
+    ui_page = page;
+    ui_rect(0u, 0u, 128u, 64u, 1u, 0u);
+    ui_rect(1u, 1u, 126u, 13u, 1u, 1u);
+    ui_icon(12u, 4u, 2u, 0u);
+    ui_text5(17u, 4u, "AIMIKA_BRIDGE", 1u, 0u, 1u);
+    vw = (uint8_t)(ui_strlen(FW_VERSION) * 4u - 1u);
+    ui_text3((uint8_t)(125u - vw), 5u, FW_VERSION, 0u, 1u);
+
+    /* 左卡片：模式徽章 / KEY 覆盖 / Encoder 覆盖 */
+    if (ui_key) {
+        ui_draw_key_badge();
+    } else if (ui_enc_on) {
+        ui_draw_enc_badge();
+    } else {
+        const char *label = j6 ? "J6" : "USB";
+        tw = (uint8_t)(ui_strlen(label) * 18u - 3u);
+        ui_rect(3u, 17u, 56u, 29u, 1u, 0u);
+        ui_rect(4u, 18u, 54u, 27u, 1u, 1u);
+        ui_text5((uint8_t)(4u + (54u - tw) / 2u), 21u, label, 3u, 0u, 1u);
+    }
+
+    /* 右卡片：连接信息+波特率 / 醒目时钟含秒 */
+    ui_rect(61u, 17u, 64u, 29u, 1u, 0u);
+    if (ui_clock_on) {
+        t[0] = (char)('0' + (ui_clk_h / 10u));
+        t[1] = (char)('0' + (ui_clk_h % 10u));
+        t[2] = ':';
+        t[3] = (char)('0' + (ui_clk_m / 10u));
+        t[4] = (char)('0' + (ui_clk_m % 10u));
+        t[5] = '\0';
+        ui_text5(64u, 20u, t, 2u, 1u, 1u);
+        t[0] = (char)('0' + (ui_clk_mon / 10u));
+        t[1] = (char)('0' + (ui_clk_mon % 10u));
+        t[2] = '-';
+        t[3] = (char)('0' + (ui_clk_day / 10u));
+        t[4] = (char)('0' + (ui_clk_day % 10u));
+        t[5] = '\0';
+        ui_text5(63u, 36u, t, 1u, 1u, 1u);
+        ui_rect(96u, 35u, 26u, 9u, 1u, 1u);
+        t[0] = (char)('0' + (ui_clk_s / 10u));
+        t[1] = (char)('0' + (ui_clk_s % 10u));
+        t[2] = '\0';
+        ui_text5(103u, 36u, t, 1u, 0u, 1u);
+    } else {
+        ui_text4(65u, 20u, j6 ? "TX-C6 RX-C7" : "TYPE-C", 1u, 1u);
+        ui_text5(65u, 35u, "115200", 1u, 1u, 1u);
+        ui_text5(105u, 35u, "BPS", 1u, 1u, 1u);
+    }
+
+    /* 底栏：SW2 方向 + 电池状态（右半区居中） */
+    ui_rect(3u, 49u, 122u, 12u, 1u, 0u);
+    for (tw = 50u; tw < 60u; tw++) ui_px(69u, tw, 1u);
+    ui_text5(7u, 52u, j6 ? "SW2 v ENC" : "SW2 ^ UART", 1u, 1u, 1u);
+    if (ui_batt_state == 0u) {
+        t[0] = 'U'; t[1] = 'S'; t[2] = 'B'; t[3] = ' ';
+        t[4] = 'P'; t[5] = 'W'; t[6] = 'R'; t[7] = '\0';
+    } else {
+        pct = ui_batt_pct;
+        if (pct > 99u) pct = 99u;
+        t[0] = (ui_batt_state == 2u) ? 'L' : 'B';
+        t[1] = (ui_batt_state == 2u) ? 'O' : 'A';
+        t[2] = (ui_batt_state == 2u) ? 'W' : 'T';
+        t[3] = ' ';
+        t[4] = (char)('0' + (pct / 10u));
+        t[5] = (char)('0' + (pct % 10u));
+        t[6] = '%';
+        t[7] = '\0';
+    }
+    blen = ui_strlen(t);
+    ui_batt_text((uint8_t)(70u + (56u - blen * 6u) / 2u), 52u, t);
+}
+
+/* 整屏渲染（启动 2 秒期间或首次载入）：沿用 pay_buf，不占栈 */
+static void boot_show_page(uint8_t page)
+{
+    memset(pay_buf, 0, sizeof(pay_buf));
+    ui_buf = pay_buf;
+    if (ui_splash_on) ui_render_splash_page(page);
+    else              ui_render_main_page(page);
+    (void)oled_page(page, pay_buf);
+}
+
 static void boot_show_status(void)
 {
-    uint8_t p, r;
-
-    boot_set_lines();
-    /* 逐页渲染：每页遍历 5 行，把落在本页的部分 OR 到 pay_buf 后刷出。
-     * 复用全局 pay_buf，避免 1KB 栈分配（XC8 RAM 紧张）。 */
-    for (p = 0; p < 8u; p++) {
-        memset(pay_buf, 0, sizeof(pay_buf));
-        for (r = 0; r < 5u; r++) {
-            boot_draw_row_page(pay_buf, p, (uint8_t)(r * BOOT_ROW_STEP), boot_line[r]);
-        }
-        (void)oled_page(p, pay_buf);
-    }
+    uint8_t p;
+    for (p = 0; p < 8u; p++) boot_show_page(p);
 }

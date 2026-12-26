@@ -24,6 +24,9 @@ static uint8_t  pwr_bat_low_streak;
 static uint8_t  pwr_low_latched;
 static uint8_t  pwr_usb_seen;
 static uint8_t  pwr_oled_off;
+static uint16_t pwr_vbus_cache;
+static uint16_t pwr_bat_cache;
+static uint8_t  pwr_pct_cache;
 
 static void pwr_init(void)
 {
@@ -38,6 +41,9 @@ static void pwr_init(void)
     pwr_low_latched = 0u;
     pwr_usb_seen  = 1u;
     pwr_oled_off  = 0u;
+    pwr_vbus_cache = 0u;
+    pwr_bat_cache  = 0u;
+    pwr_pct_cache  = 0u;
 }
 
 /* 4 次 ch62 取平均，返回 VDD 毫伏；读失败返回 0 */
@@ -103,6 +109,21 @@ static void pwr_enter_low(void)
     pwr_oled_off = 1u;
 }
 
+/* 供本地界面读取的电源缓存：外部供电时电池电压不可见，报 0 */
+static void pwr_cache(uint16_t v2)
+{
+    int32_t q;
+    pwr_vbus_cache = v2;
+    if (v2 >= PWR_USB_MV) {
+        pwr_bat_cache = 0u;
+        pwr_pct_cache = 0u;
+    } else {
+        pwr_bat_cache = v2;
+        q = ((int32_t)v2 - 3300l) * 100l / 900l;
+        pwr_pct_cache = (uint8_t)((q < 0l) ? 0u : ((q > 100l) ? 100u : (uint8_t)q));
+    }
+}
+
 /* 主循环周期调用：1s 采 VDD，5s 采 VBUS2 判供电来源/电池电压 */
 static void pwr_tick(void)
 {
@@ -117,6 +138,7 @@ static void pwr_tick(void)
             if (pwr_i2c_reg(0x08u, b, 2u)) {
                 v2 = pwr_vbus_mv(b);
                 pwr_usb_seen = (v2 >= PWR_USB_MV) ? 1u : 0u;
+                pwr_cache(v2);
                 if (pwr_usb_seen) {
                     pwr_bat_low_streak = 0u;
                     if (pwr_low_latched) {
@@ -178,6 +200,7 @@ static void pwr_report(uint8_t raw)
     v1 = pwr_vbus_mv(b);
     v2 = pwr_vbus_mv(b + 2);
     pwr_usb_seen = (v2 >= PWR_USB_MV) ? 1u : 0u;
+    pwr_cache(v2);
 
     if (!pwr_i2c_reg(0x0Bu, b, 8u)) {
         out("ERR 3 pac sense\r\n");

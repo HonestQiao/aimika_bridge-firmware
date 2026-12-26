@@ -20,6 +20,7 @@
 #include "adc.inc"
 #include "sound.inc"
 #include "power.inc"
+#include "ui.inc"
 #include "ir.inc"
 #include "payload.inc"
 #include "command.inc"
