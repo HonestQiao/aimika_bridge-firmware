@@ -172,6 +172,7 @@ static void ui_tick(void)
     }
     ui_last_key = ui_key; ui_last_enc = ui_enc_on; ui_last_cw = ui_enc_cw;
     ui_last_press = ui_enc_pressed; ui_last_el = ui_enc_l; ui_last_er = ui_enc_r;
+    ui_batt_state = batt; ui_batt_pct = pct;
     ui_last_batt = batt; ui_last_pct = pct; ui_last_clock = ui_clock_on;
     ui_last_sec = clk_s;
     ui_flush_pages();

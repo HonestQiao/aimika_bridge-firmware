@@ -617,7 +617,7 @@ static void ui_render_main_page(uint8_t page)
     ui_rect(0u, 0u, 128u, 64u, 1u, 0u);
     ui_rect(1u, 1u, 126u, 13u, 1u, 1u);
     ui_icon(12u, 4u, 2u, 0u);
-    ui_text5_bold(17u, 4u, "AIMIKA_BRIDGE", 0u);
+    ui_text5_bold(18u, 4u, "AIMIKA_BRIDGE", 0u);
     vw = (uint8_t)(ui_strlen(FW_VERSION) * 4u - 1u);
     ui_text3((uint8_t)(125u - vw), 5u, FW_VERSION, 0u, 1u);
 
