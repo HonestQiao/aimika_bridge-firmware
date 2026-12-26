@@ -7,6 +7,7 @@ void main(void)
 {
     uint32_t now;
     uint32_t last_rx;
+    uint8_t  k, saved_mode;
 
     /* 复位取证要最先做：读走复位原因，再把标志位全部置回"未发生"。
      * 低 6 位是 1=未发生；堆栈上下溢两位是 1=发生，未发生应为 0 */
@@ -40,13 +41,24 @@ void main(void)
     LATA4 = 1; TRISA4 = 0;                     /* LED1 灭 */
 
     keys_init();
-    /* 上电模式选择：按住 RA7（编码器按压键/五向键上）开机 → J6 模式。
-     * 这是用户显式的配置声明：此时 SW2 已拨编码器、J6 已接好 USB2TTL。
-     * keys_init() 已配好 WPUA7，稍作延时待上拉稳定后读一次即可（按住是稳定电平，非边沿）。*/
-    __delay_ms(5);
-    uart_mode = (keys_read() & 0x01u) ? UART_MODE_J6 : UART_MODE_USB;
-    ir_init();
     i2c_init();
+    /* 上电模式选择：按住 AN2 开机 → UART 并记住；按住 RA7 开机 → ENC 并记住；
+     * 都不按 → 沿用外部 EEPROM 记忆的模式（无有效记录默认 UART）。AN2 优先于 RA7。
+     * keys_init() 已配好三键弱上拉，稍作延时待上拉稳定后读一次即可。 */
+    __delay_ms(5);
+    k = keys_read();
+    saved_mode = UART_MODE_USB;
+    (void)mode_load(&saved_mode);
+    if (k & 0x10u) {                     /* AN2：UART */
+        uart_mode = UART_MODE_USB;
+        mode_save(uart_mode);
+    } else if (k & 0x01u) {              /* RA7：ENC(J6) */
+        uart_mode = UART_MODE_J6;
+        mode_save(uart_mode);
+    } else {
+        uart_mode = saved_mode;
+    }
+    ir_init();
     dev_n = i2c_collect(dev_list, (uint8_t)sizeof(dev_list));   /* 上电点一次名，HELLO 用 */
     sram_init();
     sound_init();
@@ -54,6 +66,7 @@ void main(void)
     adc_init();
     uart_init(BAUD_DEFAULT_IDX);
     tick_init();
+    pwr_init();
 
     INTCONbits.PEIE = 1;
     INTCONbits.GIE  = 1;
@@ -134,6 +147,9 @@ void main(void)
             led_set(1023u);
             blink_lit = 0;
         }
+
+        /* 供电状态监测与欠压保护 */
+        pwr_tick();
 
         /* 周期心跳上报 */
         if (hb_period && (uint32_t)(now - hb_last) >= hb_period) {

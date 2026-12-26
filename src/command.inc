@@ -152,6 +152,9 @@ static void handle_line(char *s)
             put_u32(adc_read((uint8_t)v));
             nl();
         }
+    } else if (eq_ci(cmd, "PWR")) {
+        a = tok(&arg);
+        pwr_report((*a && eq_ci(a, "RAW")) ? 1u : 0u);
     } else if (eq_ci(cmd, "I2CTR")) {
         /* I2CTR <addr7> <wlen> <rlen> <wlen 个十六进制字节>：
          * 写 wlen 字节 → 重复起始 → 读 rlen 字节。rlen=0 为纯写。结果以十六进制回 */

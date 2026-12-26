@@ -110,13 +110,13 @@ static void boot_set_lines(void)
 {
     if (uart_mode == UART_MODE_J6) {
         boot_line[0] = "AIMIKA_BRIDGE";
-        boot_line[1] = "FW 1.0.0  P1";
+        boot_line[1] = "FW 1.0.1  P1";
         boot_line[2] = "UART J6 115200";
         boot_line[3] = "SW2 v ENCODER";
         boot_line[4] = "ENC  READY";
     } else {
         boot_line[0] = "AIMIKA_BRIDGE";
-        boot_line[1] = "FW 1.0.0  P1";
+        boot_line[1] = "FW 1.0.1  P1";
         boot_line[2] = "UART USB 115200";
         boot_line[3] = "SW2 ^ UART";
         boot_line[4] = "ENC  OFF";
