@@ -11,7 +11,7 @@
 - 编译配置：XC8 v4.00，`-O0`，DFP `PIC18F-Q_DFP/1.31.492`，发布版 `AIMIKA_BRIDGE_DIAG=0`
 - 配套 SDK：<https://github.com/HonestQiao/aimika_bridge-sdk>（本 hex 与 SDK 随包固件是同一份）
 
-![AI 米卡开发板全貌（J6 模式，OLED 显示本地状态界面）](docs/board_overview.jpg)
+![AI 米卡开发板全貌（USB 模式，OLED 显示本地状态界面与时钟）](docs/board_overview.jpg)
 
 ## 快速上手
 
