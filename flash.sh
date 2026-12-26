@@ -17,7 +17,7 @@ if [ -z "${IPE:-}" ] || [ ! -f "$IPE" ]; then
 fi
 echo "IPE: $IPE"
 
-HEX="${1:-$ROOT/firmware/aimika_bridge_v1.0.0.hex}"
+HEX="${1:-$ROOT/firmware/aimika_bridge_v1.1.0.hex}"
 
 [ -f "$HEX" ] || { echo "找不到 hex: $HEX" >&2; exit 1; }
 echo "HEX: $HEX  md5 $(md5 -q "$HEX")"
