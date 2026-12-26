@@ -160,7 +160,8 @@ static void ui_tick(void)
                       (ui_enc_l != ui_last_el) || (ui_enc_r != ui_last_er) ||
                       (batt != ui_last_batt) || (pct != ui_last_pct) ||
                       (ui_clock_on != ui_last_clock);
-    if (!content_changed && !(ui_clock_on && clk_s != ui_last_sec)) return;
+    /* 队列里还有未刷完的脏页时也要继续分片刷出 */
+    if (!content_changed && !ui_pages && !(ui_clock_on && clk_s != ui_last_sec)) return;
 
     /* 按变化区域标记脏页，顶栏不变无需重刷 */
     if (ui_key != ui_last_key || ui_enc_on != ui_last_enc || ui_enc_cw != ui_last_cw ||
