@@ -7,8 +7,8 @@
 #define UI_RTC_ADDR      0x6Fu
 #define UI_SPLASH_MS     2000ul
 #define UI_IDLE_CLK_MS   30000ul
-#define UI_KEY_HOLD_MS   400ul
-#define UI_ENC_HOLD_MS   600ul
+#define UI_KEY_HOLD_MS   5000ul
+#define UI_ENC_HOLD_MS   5000ul
 #define UI_HOST_HOLD_MS  3000ul
 
 static uint32_t ui_host_until;
@@ -79,7 +79,7 @@ static void ui_tick(void)
     uint32_t now = now_ms();
     uint32_t idle;
     int32_t  dv, steps;
-    uint8_t  k, i, key_idx, pressed, enc_active;
+    uint8_t  k, i, key_idx, pressed;
     uint8_t  batt, pct, clk_h, clk_m, clk_s, clk_mon, clk_day;
     uint8_t  content_changed;
     /* key_cur 位序 up,down,left,right,ok,an3 → KEY 面板索引 L,U,R,OK,D,AN3 */
@@ -109,14 +109,13 @@ static void ui_tick(void)
         ui_key = 0u;
     }
 
-    /* J6 模式：RA7 为编码器按压键，旋转/按压进入 Encoder 界面 */
+    /* J6 模式：RA7 按压归 KEY 的 U；仅旋转进入 Encoder 界面 */
     if (uart_mode == UART_MODE_J6) {
         pressed = (k & 0x01u) ? 1u : 0u;
         dv = encoder_count() - ui_enc_last;
-        enc_active = 0u;
         if (dv > 0l || dv < 0l) {
             ui_enc_last = encoder_count();
-            ui_enc_cw = (dv > 0l) ? 1u : 2u;
+            ui_enc_cw = (dv > 0l) ? 2u : 1u;      /* 与实物旋向对齐 */
             steps = (dv > 0l) ? dv : -dv;
             if (steps > 99l) steps = 99l;
             if (ui_enc_cw == 1u) {
@@ -124,16 +123,13 @@ static void ui_tick(void)
             } else {
                 ui_enc_l = (uint8_t)((ui_enc_l + steps) % 100u);
             }
-            enc_active = 1u;
-            ui_enc_off_ms = now;
-        }
-        if (pressed || enc_active) {
             ui_enc_on = 1u;
             ui_enc_pressed = pressed;
             ui_enc_off_ms = now;
             ui_key = 0u;
         } else if (ui_enc_on && (uint32_t)(now - ui_enc_off_ms) >= UI_ENC_HOLD_MS) {
             ui_enc_on = 0u;
+            ui_enc_pressed = 0u;
         }
     } else {
         if (ui_enc_on) {

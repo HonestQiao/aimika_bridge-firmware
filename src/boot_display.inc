@@ -31,9 +31,9 @@ static const uint8_t font5x7[95][5] = {
     0x06,0x49,0x49,0x29,0x1Eu,
     0x00,0x36,0x36,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
+    0x00,0x08,0x14,0x22,0x41u,  /* < = LEFT arrow */
     0x00,0x00,0x00,0x00,0x00u,
-    0x00,0x00,0x00,0x00,0x00u,
-    0x00,0x00,0x00,0x00,0x00u,
+    0x41,0x22,0x14,0x08,0x00u,  /* > = RIGHT arrow */
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
     0x7E,0x11,0x11,0x11,0x7Eu,
@@ -89,7 +89,7 @@ static const uint8_t font5x7[95][5] = {
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
-    0x10,0x18,0x1F,0x18,0x10u,  /* v = DOWN arrow */
+    0x10,0x30,0x7F,0x30,0x10u,  /* v = DOWN arrow (mirror of ^) */
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
     0x00,0x00,0x00,0x00,0x00u,
@@ -401,6 +401,27 @@ static void ui_text5(uint8_t x, uint8_t y, const char *s, uint8_t scale,
     }
 }
 
+/* 加粗 5x7（仅纵向扩 1 行，保持水平字距不变） */
+static void ui_text5_bold(uint8_t x, uint8_t y, const char *s, uint8_t on)
+{
+    while (*s) {
+        uint8_t idx = (uint8_t)((uint8_t)*s++ - 0x20u);
+        if (idx < 95u) {
+            uint8_t col, row;
+            for (col = 0; col < 5u; col++) {
+                uint8_t bits = font5x7[idx][col];
+                for (row = 0; row < 7u; row++) {
+                    if (bits & (1u << row)) {
+                        ui_px((uint8_t)(x + col), (uint8_t)(y + row), on);
+                        ui_px((uint8_t)(x + col), (uint8_t)(y + row + 1u), on);
+                    }
+                }
+            }
+        }
+        x = (uint8_t)(x + 6u);
+    }
+}
+
 /* 4x7 窄体（右卡片第一行、KEY 键名、ENCODER 标题） */
 static uint8_t ui_w4(const char *s)
 {
@@ -596,7 +617,7 @@ static void ui_render_main_page(uint8_t page)
     ui_rect(0u, 0u, 128u, 64u, 1u, 0u);
     ui_rect(1u, 1u, 126u, 13u, 1u, 1u);
     ui_icon(12u, 4u, 2u, 0u);
-    ui_text5(17u, 4u, "AIMIKA_BRIDGE", 1u, 0u, 1u);
+    ui_text5_bold(17u, 4u, "AIMIKA_BRIDGE", 0u);
     vw = (uint8_t)(ui_strlen(FW_VERSION) * 4u - 1u);
     ui_text3((uint8_t)(125u - vw), 5u, FW_VERSION, 0u, 1u);
 

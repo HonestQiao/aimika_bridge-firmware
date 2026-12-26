@@ -124,14 +124,14 @@ static void pwr_cache(uint16_t v2)
     }
 }
 
-/* 主循环周期调用：1s 采 VDD，5s 采 VBUS2 判供电来源/电池电压 */
+/* 主循环周期调用：1s 采 VDD 与 VBUS2，判供电来源/电池电压 */
 static void pwr_tick(void)
 {
     uint32_t now = now_ms();
     uint16_t mv, v2;
     uint8_t b[2];
 
-    if ((uint32_t)(now - pwr_usb_last) >= 5000u) {
+    if ((uint32_t)(now - pwr_usb_last) >= 1000u) {
         pwr_usb_last = now;
         if (pwr_refresh()) {
             __delay_ms(2u);                     /* 规格书：REFRESH 后 1ms 窗口内新命令会被 NACK */
