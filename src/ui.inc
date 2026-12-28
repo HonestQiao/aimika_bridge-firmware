@@ -2,16 +2,15 @@
  * ui.inc — 无串口通信时的板上本地界面状态机
  *
  * 显示优先级：上位机 OLED 控制 > Encoder/KEY 覆盖 > 电池/时钟动态 > 静态主界面
- * 仅在 pay_kind == PAY_NONE 且与上位机无串口往来时刷新，不干扰桥接协议。
+ * 上位机一旦执行屏幕操作，即永久交出屏幕控制权，直至复位；普通串口通讯不影响本地刷新。
  * ==========================================================================*/
 #define UI_RTC_ADDR      0x6Fu
 #define UI_SPLASH_MS     2000ul
 #define UI_IDLE_CLK_MS   30000ul
 #define UI_KEY_HOLD_MS   5000ul
 #define UI_ENC_HOLD_MS   5000ul
-#define UI_HOST_HOLD_MS  3000ul
 
-static uint32_t ui_host_until;
+static uint8_t  ui_host_owned;
 static uint32_t ui_key_off_ms;
 static uint32_t ui_enc_off_ms;
 static int32_t  ui_enc_last;
@@ -49,7 +48,7 @@ static void ui_init(void)
     ui_clock_on    = 0u;
     ui_batt_state  = 0u;
     ui_batt_pct    = 0u;
-    ui_host_until  = 0u;
+    ui_host_owned  = 0u;
     ui_key_off_ms  = 0u;
     ui_enc_off_ms  = 0u;
     ui_enc_last    = encoder_count();
@@ -85,6 +84,8 @@ static void ui_tick(void)
     /* key_cur 位序 up,down,left,right,ok,an3 → KEY 面板索引 L,U,R,OK,D,AN3 */
     static const uint8_t ui_key_map[6] = { 2u, 5u, 1u, 3u, 4u, 6u };
 
+    if (ui_host_owned) return;
+
     if (ui_splash_on) {
         if ((uint32_t)(now - ui_boot_ms) < UI_SPLASH_MS) return;
         ui_splash_on = 0u;
@@ -92,10 +93,9 @@ static void ui_tick(void)
         ui_pages     = 0xFFu;           /* 切主界面：全屏分 4 圈刷出 */
     }
 
-    /* 仅上位机 OLED 绘制命令让屏；普通串口通讯不影响本地界面刷新 */
+    /* 传输中或欠压关屏时暂停本地刷新；普通串口通讯不影响本地界面刷新 */
     if (pay_kind != PAY_NONE || pwr_oled_off) return;
     idle = (uint32_t)(now - rx_last_ms());
-    if (now < ui_host_until) return;
 
     k = key_cur;
     key_idx = 0u;

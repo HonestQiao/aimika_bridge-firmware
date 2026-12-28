@@ -23,7 +23,7 @@ static void payload_feed(uint8_t c)
         if (pay_len >= 128u) {
             uint8_t st;
             pay_kind = PAY_NONE;                /* 先清状态，避免刷屏期间重入 */
-            ui_host_until = now_ms() + UI_HOST_HOLD_MS;
+            ui_host_owned = 1u;
             st = oled_page((uint8_t)pay_arg, pay_buf);
             if (st == 1u) out("OK\r\n");
             else { out("ERR 6 oled "); put_u32(st); nl(); }
@@ -39,7 +39,7 @@ static void payload_feed(uint8_t c)
 
             SRAM_CS_HIGH();
             pay_kind = PAY_NONE;
-            if (kind == PAY_FRAME) ui_host_until = now_ms() + UI_HOST_HOLD_MS;
+            if (kind == PAY_FRAME) ui_host_owned = 1u;
             if (kind == PAY_FRAME) oled_flush_frame();
             else if (kind == PAY_MELODY) melody_start(pay_dev, (uint16_t)(pay_got >> 2));
             out("OK\r\n");

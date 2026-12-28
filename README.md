@@ -6,8 +6,8 @@
 
 **这份文档给谁看**：普通使用者直接用 [SDK](https://github.com/HonestQiao/aimika_bridge-sdk) 即可，不必烧录固件（SDK 已随包附带同一份 hex）。本 README 面向需要**自行烧录、了解双模式硬件、或改动固件**的人。
 
-- 固件版本：**v1.1.0**，协议版本 **1**
-- 发布版 hex：`firmware/aimika_bridge_v1.1.0.hex`（103,300 字节，md5 `e25bfac29ea75b83b8740ad8424781e7`）
+- 固件版本：**v1.1.1**，协议版本 **1**
+- 发布版 hex：`firmware/aimika_bridge_v1.1.1.hex`（102,988 字节，md5 `27ebfc6fd0d388726a1113256a01c47e`）
 - 编译配置：XC8 v4.00，`-O0`，DFP `PIC18F-Q_DFP/1.31.492`，发布版 `AIMIKA_BRIDGE_DIAG=0`
 - 配套 SDK：<https://github.com/HonestQiao/aimika_bridge-sdk>（本 hex 与 SDK 随包固件是同一份）
 
@@ -15,15 +15,15 @@
 
 ## 快速上手
 
-1. **烧录**：按 [烧录](#烧录) 一节接线，用 MPLAB SNAP 把 `firmware/aimika_bridge_v1.1.0.hex` 烧进板子（脚本 `./flash.sh`）。
+1. **烧录**：按 [烧录](#烧录) 一节接线，用 MPLAB SNAP 把 `firmware/aimika_bridge_v1.1.1.hex` 烧进板子（脚本 `./flash.sh`）。
 2. **开机看屏**：OLED 先播放约 2 秒启动画面，再进入本地状态界面，显示串口模式、连接方式、SW2 拨位与电池状态，见 [启动画面与主界面](#启动画面与主界面)。
-3. **验证**：电脑串口 115200 8N1，发 `HELLO`，应回 `OK AIMIKA_BRIDGE fw=1.1.0 proto=1 ... mode=USB`（或 `mode=J6`）。
+3. **验证**：电脑串口 115200 8N1，发 `HELLO`，应回 `OK AIMIKA_BRIDGE fw=1.1.1 proto=1 ... mode=USB`（或 `mode=J6`）。
 
 日常使用请转到 SDK 仓库；本固件只负责执行底层命令。
 
 ## 串口与旋转编码器
 
-板上 **RB6/RB7 一对引脚被 USB 串口（MCP2221）和旋转编码器经 SW2 物理复用**，二者不能同时占用。v1.1.0 用一个固件支持两种场景：**上电按住 RA7 或 AN2 显式选择并记住，不按键沿用上次模式**。
+板上 **RB6/RB7 一对引脚被 USB 串口（MCP2221）和旋转编码器经 SW2 物理复用**，二者不能同时占用。v1.1.1 用一个固件支持两种场景：**上电按住 RA7 或 AN2 显式选择并记住，不按键沿用上次模式**。
 
 | 模式 | 进入方式 | 串口通道 | 引脚 | SW2 | 编码器 |
 | --- | --- | --- | --- | --- | --- |
@@ -46,7 +46,7 @@
 
 ![J6 模式主界面](docs/oled_main_j6.png)
 
-无上位机 OLED 控制时，本地界面自行刷新：按键按下时左卡片切为 `KEY` 面板（`L U R / OK D AN3`），J6 模式下旋转编码器切为 `ENCODER` 界面（中间圆圈反映按压状态、括号底部箭头指示方向），松开后保持 5 秒恢复；连续 30 秒无串口通讯时右卡片切为板载 RTC 醒目时钟（大号 `HH:MM` + 日期 + 反白秒）。
+无上位机 OLED 控制时，本地界面自行刷新：按键按下时左卡片切为 `KEY` 面板（`L U R / OK D AN3`），J6 模式下旋转编码器切为 `ENCODER` 界面（中间圆圈反映按压状态、括号底部箭头指示方向），松开后保持 5 秒恢复；连续 30 秒无串口通讯时右卡片切为板载 RTC 醒目时钟（大号 `HH:MM` + 日期 + 反白秒）。一旦上位机做过 OLED 屏幕操作，本地自动刷新与时钟即停止，屏幕完全交由上位机控制，直到复位或重新上电（低电保护仍保留）。
 
 ## 硬件连接
 
@@ -77,7 +77,7 @@ J6 是 mikroBus 插座，供电为 **3.3V**（MCU VDD），**不要用 5V TTL �
 标准流程是**读 ID → 烧录 → 再烧一次（作为 SNAP 二次复位）→ 读回校验**。两次烧录是硬性要求，不可省略——SNAP 经 ICSP 的 MCLR 接管复位，烧录结束释放后芯片可能仍钳在复位态，须再次烧录才能从复位向量执行。
 
 ```bash
-./flash.sh                          # 用仓库内 firmware/aimika_bridge_v1.1.0.hex
+./flash.sh                          # 用仓库内 firmware/aimika_bridge_v1.1.1.hex
 ./flash.sh /路径/to/其它.hex         # 指定 hex
 ```
 
@@ -120,7 +120,7 @@ J6 是 mikroBus 插座，供电为 **3.3V**（MCU VDD），**不要用 5V TTL �
 在装有 XC8 v4.00 与上述 DFP 的环境里执行（两个源文件都参与编译）：
 
 ```bash
-xc8-cc -mcpu=18F27Q10 -mdfp="$DFP" -O0 -I src src/main.c src/encoder.c -o firmware/aimika_bridge_v1.1.0.hex
+xc8-cc -mcpu=18F27Q10 -mdfp="$DFP" -O0 -I src src/main.c src/encoder.c -o firmware/aimika_bridge_v1.1.1.hex
 ```
 
 `src/board.h` 中的 `AIMIKA_BRIDGE_DIAG` 必须为 `0` 才是发布版；诊断命令在发布版下返回 `ERR 1`。

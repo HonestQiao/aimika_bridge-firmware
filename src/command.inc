@@ -310,6 +310,7 @@ static void handle_line(char *s)
     }
 #endif
     else if (eq_ci(cmd, "OLEDINIT")) {
+        ui_host_owned = 1u;
         oled_init();
         out("OK\r\n");
     } else if (eq_ci(cmd, "OLEDPAGE")) {
@@ -318,6 +319,7 @@ static void handle_line(char *s)
             out("ERR 2 bad arg\r\n");
             return;
         }
+        ui_host_owned = 1u;
         pay_kind = PAY_OLED;
         pay_len  = 0;
         pay_arg  = v;
@@ -327,6 +329,7 @@ static void handle_line(char *s)
             out("ERR 2 need *1024\r\n");
             return;
         }
+        ui_host_owned = 1u;
         sram_stream_open(SRAM_FB_ADDR);
         pay_kind = PAY_FRAME;
         pay_need = 1024ul;
@@ -334,11 +337,12 @@ static void handle_line(char *s)
         pay_got  = 0;
     } else if (eq_ci(cmd, "OLEDCLR")) {
         uint8_t p;
-        ui_host_until = now_ms() + UI_HOST_HOLD_MS;
+        ui_host_owned = 1u;
         memset(pay_buf, 0, sizeof(pay_buf));
         for (p = 0; p < 8u; p++) (void)oled_page(p, pay_buf);
         out("OK\r\n");
     } else if (eq_ci(cmd, "OLEDON") || eq_ci(cmd, "OLEDOFF")) {
+        ui_host_owned = 1u;
         oled_cmd(eq_ci(cmd, "OLEDON") ? 0xAFu : 0xAEu);
         out("OK\r\n");
     } else if (eq_ci(cmd, "OLEDCON")) {
@@ -347,6 +351,7 @@ static void handle_line(char *s)
             out("ERR 2 bad arg\r\n");
         } else {
             uint8_t b[3];
+            ui_host_owned = 1u;
             b[0] = 0x00; b[1] = 0x81; b[2] = (uint8_t)v;
             (void)i2c_xfer(OLED_ADDR, b, 3, 0, 0);
             out("OK\r\n");
@@ -356,6 +361,7 @@ static void handle_line(char *s)
         if (!parse_u32(a, &v) || v > 1ul) {
             out("ERR 2 bad arg\r\n");
         } else {
+            ui_host_owned = 1u;
             oled_cmd(v ? 0xA7u : 0xA6u);
             out("OK\r\n");
         }
