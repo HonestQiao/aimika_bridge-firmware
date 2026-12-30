@@ -56,6 +56,7 @@ static void ui_init(void)
     ui_last_el     = 0u; ui_last_er = 0u;
     ui_last_batt   = 0u; ui_last_pct = 0u; ui_last_clock = 0u; ui_last_sec = 0xFFu;
     ui_pages       = 0u;
+    ui_detect_bootloader();
     boot_show_status();
 }
 

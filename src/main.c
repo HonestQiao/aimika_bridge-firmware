@@ -4,9 +4,9 @@
  *
  * 本文件是编译入口。实现按功能切分为同目录下的 .inc / .h，按依赖顺序 include：
  *   单编译单元（XC8 -O0），与原 2198 行单文件语义完全一致。
- *   encoder.c/.h 是独立的自包含模块（编码器正交解码）。
  * ==========================================================================*/
 #include "board.h"
+#include "encoder.inc"
 #include "isr.inc"
 #include "clock.inc"
 #include "uart.inc"

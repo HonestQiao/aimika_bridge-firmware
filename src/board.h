@@ -4,6 +4,8 @@
  * ==========================================================================*/
 /* ============================================================================
  * aimika_bridge — AI 米卡（CN2710 / PIC18F27Q10）PC 桥接固件
+ *   v1.2.0  协议 1：功能同 v1.1.1；主界面顶栏在经引导块启动时显示 BL 标记（直接启动不显示），
+ *           发布两份 hex：SNAP 版（0x0000 起）与 Type-C 串口版（0x0800 起，需先烧引导块）
  *   v1.1.1  协议 1：OLED、按键、声音、马达、传感器、红外、SRAM 的串口桥接
  *           新增：上电按住 RA7 选 J6 模式（EUSART2@RC6/RC7）+ RB6/RB7 编码器旋转捕捉
  *
@@ -24,7 +26,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
-#include "encoder.h"
 
 /* ---------------- 配置位（其余与已验证的 music_dual 固件一致） ---------------- */
 #pragma config FEXTOSC = OFF
@@ -53,7 +54,7 @@
 
 #define _XTAL_FREQ 64000000UL
 
-#define FW_VERSION     "1.1.1"
+#define FW_VERSION     "1.2.0"
 #define PROTO_VERSION  1
 
 /* 诊断命令开关：1 = 编译进 RD/WR/TICK/CAPD/IRQOFF/OLEDSTAT/OLEDDIAG（开发自测用）；

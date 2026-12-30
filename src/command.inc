@@ -42,6 +42,8 @@ static void handle_line(char *s)
         }
         out(" mode=");
         out(uart_mode == UART_MODE_J6 ? "J6" : "USB");
+        out(" boot=");                           /* 本次是否经引导块启动（ui_init 时已检测） */
+        out(ui_bl_boot ? "BOOTLOADER" : "DIRECT");
         nl();
     } else if (eq_ci(cmd, "MODE")) {
         out("OK MODE ");

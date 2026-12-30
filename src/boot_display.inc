@@ -292,7 +292,7 @@ static const uint8_t ui_f4[][4] = {
     0x71u, 0x09u, 0x05u, 0x03u, /* 7 */
 };
 
-static const char ui_f3_chars[] = "0123456789.EKY";
+static const char ui_f3_chars[] = "0123456789.EKYBL-";
 static const uint8_t ui_f3[][5] = {
     0x07u, 0x05u, 0x05u, 0x05u, 0x07u, /* 0 */
     0x02u, 0x06u, 0x02u, 0x02u, 0x07u, /* 1 */
@@ -308,6 +308,9 @@ static const uint8_t ui_f3[][5] = {
     0x07u, 0x04u, 0x06u, 0x04u, 0x07u, /* E */
     0x05u, 0x05u, 0x06u, 0x05u, 0x05u, /* K */
     0x05u, 0x05u, 0x02u, 0x02u, 0x02u, /* Y */
+    0x06u, 0x05u, 0x06u, 0x05u, 0x06u, /* B */
+    0x04u, 0x04u, 0x04u, 0x04u, 0x07u, /* L */
+    0x00u, 0x00u, 0x07u, 0x00u, 0x00u, /* - */
 };
 
 static const uint8_t ui_pct5[5] = { 0x19u, 0x1Au, 0x04u, 0x0Bu, 0x13u };
@@ -331,6 +334,7 @@ static uint8_t  ui_clock_on;        /* 1=醒目时钟（含秒） */
 static uint8_t  ui_clk_h, ui_clk_m, ui_clk_s, ui_clk_mon, ui_clk_day;
 static uint8_t  ui_batt_state;      /* 0=USB PWR 1=BAT 2=LOW */
 static uint8_t  ui_batt_pct;
+static uint8_t  ui_bl_boot;         /* 1=本次经引导块启动，0=独立启动 */
 
 static uint8_t *ui_buf;
 static uint8_t  ui_page;
@@ -606,6 +610,59 @@ static void ui_draw_enc_badge(void)
     }
 }
 
+/* 检测本次启动是否经过引导块：CN2710 复位向量固定 0x0000，引导块存在时
+ * 必然先运行 bootloader 再跳转 0x0800；其 vectors.s 在 0x0008 写入
+ * GOTO 0x0808（字节 04 EF 04 F0），而 -mcodeoffset=0x800 编译的应用
+ * 在 0x0000-0x07FF 为空白。故用表读比对这 4 字节即可，无需改动引导块。
+ * 注意：4 字节比对必须整段写在汇编里——若让 C 代码读 TABLAT 与内联 TBLRD
+ * 混用，XC8 跟踪不到 asm 对 TABLAT 的副作用，会把比较生成成恒相等
+ * （XORWF TABLAT,W 时 W 刚被 TABLAT 覆盖），结果任何启动都显示 BL。 */
+static void ui_detect_bootloader(void)
+{
+    uint8_t gie = INTCONbits.GIE;
+    uint8_t su, sh, sl;
+
+    INTCONbits.GIE = 0u;
+    su = TBLPTRU;
+    sh = TBLPTRH;
+    sl = TBLPTRL;
+    TBLPTRU = 0u;
+    TBLPTRH = 0u;
+    TBLPTRL = 0x08u;
+
+    /* 用 LFSR0 指向变量再经 INDF0 写结果：变量可能被分配到任意数据 bank，
+     * 直接写符号会因访问区/BSR 固定而链接失败 */
+    asm("LFSR 0, _ui_bl_boot");
+    asm("MOVLW 0x01");
+    asm("MOVWF INDF0");
+    asm("MOVLW 0x04");
+    asm("TBLRD*+");
+    asm("XORWF TABLAT,W");
+    asm("BNZ ui_bl_nope");
+    asm("MOVLW 0xEF");
+    asm("TBLRD*+");
+    asm("XORWF TABLAT,W");
+    asm("BNZ ui_bl_nope");
+    asm("MOVLW 0x04");
+    asm("TBLRD*+");
+    asm("XORWF TABLAT,W");
+    asm("BNZ ui_bl_nope");
+    asm("MOVLW 0xF0");
+    asm("TBLRD*+");
+    asm("XORWF TABLAT,W");
+    asm("BZ ui_bl_done");
+    asm("ui_bl_nope:");
+    asm("CLRF INDF0");
+    asm("ui_bl_done:");
+
+    /* 保存并恢复 TBLPTR：避免打断编译器对常量表的基址假设（smallconst） */
+    TBLPTRU = su;
+    TBLPTRH = sh;
+    TBLPTRL = sl;
+
+    INTCONbits.GIE = gie;
+}
+
 /* ---------------- 主界面：顶栏 / 左徽章 / 右信息 / 底栏 ---------------- */
 static void ui_render_main_page(uint8_t page)
 {
@@ -616,8 +673,10 @@ static void ui_render_main_page(uint8_t page)
     ui_page = page;
     ui_rect(0u, 0u, 128u, 64u, 1u, 0u);
     ui_rect(1u, 1u, 126u, 13u, 1u, 1u);
-    ui_icon(12u, 4u, 2u, 0u);
-    ui_text5_bold(18u, 4u, "AIMIKA_BRIDGE", 0u);
+    ui_icon(12u, 2u, 2u, 0u);
+    ui_text5_bold(16u, 4u, "AIMIKA_BRIDGE", 0u);
+    /* 仅经引导块启动时显示 BL；直接启动（SNAP 版）此处留空 */
+    if (ui_bl_boot) ui_text3(94u, 2u, "BL", 0u, 1u);
     vw = (uint8_t)(ui_strlen(FW_VERSION) * 4u - 1u);
     ui_text3((uint8_t)(125u - vw), 5u, FW_VERSION, 0u, 1u);
 

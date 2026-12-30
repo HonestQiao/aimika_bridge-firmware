@@ -10,6 +10,19 @@ aimika_bridge_v0.2*.hex
 aimika_bridge_v0.3*.hex
 *.hex.bak
 
+# XC8 编译中间产物（只提交源码与 hex 交付物）
+*.cmf
+*.elf
+*.hxl
+*.sdb
+*.sym
+*.d
+*.p1
+*.lst
+*.o
+*.rlf
+*.s
+
 # Python 与系统垃圾
 __pycache__/
 *.py[cod]

@@ -1,11 +1,12 @@
 /* ============================================================================
- * encoder.c — 旋转编码器 A/B 相正交解码（J6 模式专用）
- * 详见 encoder.h。状态全部 file-static，编译进同一个 main.c 编译单元链接。
+ * encoder.inc — 旋转编码器 A/B 相正交解码（J6 模式专用）
+ *
+ * 前提：按住 RA7 开机 → 固件走 EUSART2(RC6/RC7)，RB6/RB7 让给编码器。
+ * 引脚：RB7 = ENCA(A 相)，RB6 = ENCB(B 相)，各带 4.7k 上拉。
+ * 实现：端口 B 电平变化中断(IOC)双边沿触发，读两相电平查格雷码表判方向。
+ *
+ * 单编译单元：状态全部 file-static，由 main.c 按序 include，接口在 encoder.inc 内定义。
  * ==========================================================================*/
-#include <xc.h>
-#include <stdint.h>
-#include "encoder.h"
-
 static volatile int32_t enc_count_v;            /* 中断写、主循环读 */
 static uint8_t enc_prev;                        /* 上次 (A<<1)|B 状态 */
 
