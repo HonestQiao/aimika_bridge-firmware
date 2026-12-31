@@ -51,7 +51,7 @@
 **经 bootloader 启动的完整链路**（串口版 `aimika_bridge_v1.2.0_app.hex`）：
 
 1. 复位进入引导块（`0x0000–0x07FF`），串口（115200 8N1）先输出一行启动横幅 `aimika_bootloader v1.0.0`；
-2. 进入约 250 ms 同步窗口等待上位机握手：`flash_app.py` 会在此窗口内发同步序列驻留烧录，普通启动无握手则超时；
+2. 进入约 250 ms 同步窗口等待上位机握手：`flash_app.py` 默认先提示按一下 AN1 复位键，复位后引导块进入该窗口，脚本循环发送的同步序列在窗口内命中即停留烧录；普通启动（无握手）则超时；
 3. 引导块跳转 `0x0800` 运行应用，应用照常播放约 2 秒启动画面，随后进入主界面并显示 `BL` 标记。
 
 **经 bootloader 启动的主界面**（顶栏显示 `BL`，USB 模式）：
@@ -120,12 +120,13 @@ J6 是 mikroBus 插座，供电为 **3.3V**（MCU VDD），**不要用 5V TTL �
 前提：已按 [aimika-bootloader](https://github.com/HonestQiao/aimika-bootloader) 说明用 SNAP 烧入引导块一次（`WRTB=ON` 写保护）；SW2 拨上位 UART，Type-C 供电。此后日常更新只需一条 Type-C 线，在本仓库根目录执行 `flash_app.py`（与 bootloader 仓库同一份脚本，默认烧录串口版主固件）：
 
 ```bash
-python3 flash_app.py --hex firmware/aimika_bridge_v1.2.0_app.hex             # 烧录串口版主固件
+python3 flash_app.py --hex firmware/aimika_bridge_v1.2.0_app.hex             # 烧录串口版主固件（按提示按 AN1）
 python3 flash_app.py --port COM3 --hex firmware/aimika_bridge_v1.2.0_app.hex  # Windows 指定串口
 python3 flash_app.py --hex /路径/to/custom_app.hex                           # 指定其它应用 hex
+python3 flash_app.py --reset --hex firmware/aimika_bridge_v1.2.0_app.hex     # 应用已实现 RESET 命令时
 ```
 
-`flash.sh` 与 `flash_app.py` 不带参数运行会显示帮助。工具通过应用 `RESET` 命令重启，引导块复位后会先在串口输出一行启动横幅 `aimika_bootloader v<版本>`，随即进入 250 ms 同步窗口完成握手（`flash_app.py` 握手前会清空接收缓冲，不受横幅影响）；随后逐扇区写入 `0x0800` 起的应用区并回读校验，完成后跳转应用。全程约 18 秒，不接触引导块与配置字。
+`flash.sh` 与 `flash_app.py` 不带参数运行会显示帮助。`flash_app.py` 默认等待用户按 AN1 复位键进入烧录模式：启动后循环发送同步序列并提示「请按一下板子上的 AN1 复位键」，按一下 AN1 即命中 250 ms 同步窗口完成握手（不依赖应用实现 `RESET` 命令；若应用已明确实现，可加 `--reset` 改为发送 ASCII `RESET`）；握手前会清空接收缓冲，引导块启动横幅不影响结果。随后逐扇区写入 `0x0800` 起的应用区并回读校验，完成后跳转应用。全程约 18 秒，不接触引导块与配置字。
 
 > 串口版 hex 不能单独用 SNAP 烧录启动：SNAP 的批量擦除会抹掉 `0x0000` 处的引导块，而串口版不含引导块代码。SNAP 请始终使用 `aimika_bridge_v1.2.0.hex`。
 
